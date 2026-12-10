@@ -21,6 +21,7 @@ from verl.base_config import BaseConfig
 from verl.utils.profiler import ProfilerConfig
 
 from .engine import (
+    AutomodelEngineConfig,
     CheckpointConfig,
     FSDPEngineConfig,
     McoreEngineConfig,
@@ -37,6 +38,7 @@ __all__ = [
     "TorchTitanCriticConfig",
     "FSDPCriticModelCfg",
     "VeOmniCriticConfig",
+    "AutomodelCriticConfig",
 ]
 
 
@@ -308,3 +310,35 @@ class VeOmniCriticConfig(CriticConfig):
                         f"critic.ppo_micro_batch_size ({self.ppo_micro_batch_size}) * "
                         f"veomni.ulysses_parallel_size ({sp_size}) must be >= n_gpus ({n_gpus})"
                     )
+
+
+@dataclass
+class AutomodelCriticConfig(CriticConfig):
+    """Configuration for Automodel (nemo_automodel) critic model training.
+
+    Uses the nemo_automodel backend for the value model, mirroring
+    ``AutomodelActorConfig`` but for the critic role. For GRPO
+    (``critic.enable=False``) this is never instantiated, but Hydra still
+    composes the ``${model_engine}_critic`` group at config-load time, so the
+    yaml + dataclass must exist.
+
+    Args:
+        strategy (str): Training strategy set to 'automodel'.
+        automodel_config (AutomodelEngineConfig): Automodel engine configuration.
+    """
+
+    strategy: str = "automodel"
+    automodel_config: AutomodelEngineConfig = field(default_factory=AutomodelEngineConfig)
+
+    def __post_init__(self):
+        """Set engine to Automodel config."""
+        super().__post_init__()
+        self.engine = self.automodel_config
+
+    def validate(self, n_gpus: int, train_batch_size: int):
+        """Reject enabled Automodel critic runs until a value-model engine is registered."""
+        raise NotImplementedError(
+            "Automodel backend does not yet support value_model (critic) training. "
+            "Disable the critic for critic-free estimators (e.g., GRPO with `critic.enable=false`) "
+            "or select another critic strategy such as `critic@critic=dp_critic`."
+        )
